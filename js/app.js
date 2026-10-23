@@ -70,6 +70,9 @@ const APNA_APP = {
     // Initialize cart
     APNA_CART.init();
 
+    // Initialize festive sparkles animation
+    this.initFestiveSparkles();
+
     // Sync live catalog and settings with backend
     this.syncWithBackend();
 
@@ -1871,6 +1874,154 @@ const APNA_APP = {
       toast.style.transition = "all 0.3s ease";
       setTimeout(() => toast.remove(), 300);
     }, 3800);
+  },
+
+  /* --- Festive Ambient Sparkles & Golden Confetti Engine --- */
+  initFestiveSparkles() {
+    const canvas = document.getElementById('festiveSparklesCanvas');
+    if (!canvas || !canvas.getContext) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let width = 0;
+    let height = 0;
+    let particles = [];
+    let isVisible = true;
+    let animationFrameId = null;
+
+    const colors = [
+      'rgba(238, 208, 117, ',
+      'rgba(223, 176, 71, ',
+      'rgba(247, 228, 164, ',
+      'rgba(242, 111, 40, ',
+      'rgba(255, 255, 255, '
+    ];
+
+    function resize() {
+      const parent = canvas.parentElement;
+      if (!parent) return;
+      width = canvas.width = parent.clientWidth;
+      height = canvas.height = parent.clientHeight;
+    }
+
+    resize();
+    window.addEventListener('resize', resize);
+
+    const icons = ['✨', '🌸', '🪔', '✦', '⭐', '🌼'];
+    const count = Math.min(32, Math.max(18, Math.floor(width / 40)));
+    particles = [];
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        size: Math.floor(Math.random() * 12 + 16),
+        vy: Math.random() * 0.75 + 0.5,
+        swaySpeed: Math.random() * 0.015 + 0.01,
+        swayOffset: Math.random() * Math.PI * 2,
+        rotation: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 0.02,
+        alpha: Math.random() * 0.35 + 0.6,
+        icon: icons[Math.floor(Math.random() * icons.length)]
+      });
+    }
+
+    function render() {
+      if (!isVisible) {
+        animationFrameId = requestAnimationFrame(render);
+        return;
+      }
+
+      ctx.clearRect(0, 0, width, height);
+
+      particles.forEach(p => {
+        p.y += p.vy;
+        p.x += Math.sin(p.y * p.swaySpeed + p.swayOffset) * 0.8;
+        p.rotation += p.rotSpeed;
+
+        if (p.y > height + 25) {
+          p.y = -25;
+          p.x = Math.random() * width;
+        }
+        if (p.x < -25) p.x = width + 25;
+        if (p.x > width + 25) p.x = -25;
+
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rotation);
+        ctx.globalAlpha = p.alpha;
+        ctx.shadowColor = 'rgba(218, 165, 32, 0.4)';
+        ctx.shadowBlur = 8;
+        ctx.font = `${p.size}px "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(p.icon, 0, 0);
+        ctx.restore();
+      });
+
+      animationFrameId = requestAnimationFrame(render);
+    }
+
+    if ('IntersectionObserver' in window) {
+      const observer = new IntersectionObserver((entries) => {
+        isVisible = entries[0].isIntersecting;
+      }, { threshold: 0.1 });
+      observer.observe(canvas);
+    }
+
+    render();
+
+    // Attach interactive golden sparkle bursts to festive action buttons
+    document.addEventListener('click', (e) => {
+      const target = e.target.closest('.btn-primary, .btn-gold, .btn-secondary, .floating-whatsapp, .product-btn-add');
+      if (target) {
+        this.createSparkleBurst(e.clientX, e.clientY);
+      }
+    });
+  },
+
+  createSparkleBurst(x, y) {
+    if (!x || !y) return;
+    const container = document.createElement('div');
+    container.style.position = 'fixed';
+    container.style.left = '0';
+    container.style.top = '0';
+    container.style.width = '100%';
+    container.style.height = '100%';
+    container.style.pointerEvents = 'none';
+    container.style.zIndex = '9999';
+    document.body.appendChild(container);
+
+    const sparkles = ['✨', '✦', '🪔', '⭐', '💛'];
+    const count = 12;
+
+    for (let i = 0; i < count; i++) {
+      const el = document.createElement('span');
+      el.textContent = sparkles[Math.floor(Math.random() * sparkles.length)];
+      el.style.position = 'absolute';
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+      el.style.fontSize = `${Math.random() * 12 + 12}px`;
+      el.style.transform = 'translate(-50%, -50%)';
+      el.style.opacity = '1';
+      el.style.filter = 'drop-shadow(0 0 6px rgba(223, 176, 71, 0.8))';
+      container.appendChild(el);
+
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+      const distance = Math.random() * 65 + 35;
+      const destX = Math.cos(angle) * distance;
+      const destY = Math.sin(angle) * distance - 20;
+
+      el.animate([
+        { transform: 'translate(-50%, -50%) scale(0.6)', opacity: 1 },
+        { transform: `translate(calc(-50% + ${destX}px), calc(-50% + ${destY}px)) scale(1.2)`, opacity: 0.9, offset: 0.6 },
+        { transform: `translate(calc(-50% + ${destX * 1.2}px), calc(-50% + ${destY + 40}px)) scale(0)`, opacity: 0 }
+      ], {
+        duration: 850 + Math.random() * 200,
+        easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)'
+      }).onfinish = () => el.remove();
+    }
+
+    setTimeout(() => container.remove(), 1200);
   }
 };
 

@@ -311,22 +311,23 @@ ul, ol {
   content: '';
   position: absolute;
   top: 0;
-  left: -100%;
+  left: -120%;
   width: 50%;
   height: 100%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25), transparent);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
   transform: skewX(-25deg);
-  transition: 0.6s ease;
+  animation: btnSheenLoop 5s infinite cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes btnSheenLoop {
+  0%, 65% { left: -120%; }
+  100% { left: 220%; }
 }
 
 .btn-primary:hover {
   background: var(--grad-festive);
-  transform: translateY(-2px);
-  box-shadow: 0 12px 30px rgba(82, 13, 26, 0.35);
-}
-
-.btn-primary:hover::before {
-  left: 150%;
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 14px 32px rgba(138, 25, 46, 0.4);
 }
 
 .btn-gold {
@@ -335,12 +336,26 @@ ul, ol {
   font-weight: 700;
   box-shadow: var(--shadow-gold);
   border: 1px solid rgba(255, 255, 255, 0.3);
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-gold::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 50%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5), transparent);
+  transform: skewX(-25deg);
+  animation: btnSheenLoop 5s infinite cubic-bezier(0.4, 0, 0.2, 1) 2.5s;
 }
 
 .btn-gold:hover {
-  filter: brightness(1.06);
-  transform: translateY(-2px);
-  box-shadow: 0 10px 32px rgba(201, 152, 49, 0.4);
+  filter: brightness(1.08);
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 14px 34px rgba(201, 152, 49, 0.45);
 }
 
 .btn-secondary {
@@ -1016,10 +1031,17 @@ ul, ol {
 
 .hero-title .festive-highlight {
   display: block;
-  background: var(--grad-gold);
+  background: linear-gradient(120deg, #dfb047 0%, #fff2be 25%, #dfb047 50%, #c99831 75%, #dfb047 100%);
+  background-size: 200% auto;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 2px 8px rgba(201, 152, 49, 0.2));
+  animation: goldTextShimmer 6s linear infinite;
+  filter: drop-shadow(0 2px 10px rgba(201, 152, 49, 0.3));
+}
+
+@keyframes goldTextShimmer {
+  0% { background-position: 0% center; }
+  100% { background-position: 200% center; }
 }
 
 .hero-subtitle {
@@ -1164,24 +1186,90 @@ ul, ol {
   gap: 10px;
   border: 1px solid rgba(201, 152, 49, 0.3);
   z-index: 3;
-  animation: floatSubtle 4s ease-in-out infinite;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.floating-chip:hover {
+  transform: scale(1.06) !important;
+  box-shadow: 0 16px 36px rgba(201, 152, 49, 0.35);
+  border-color: var(--gold-500);
 }
 
 .floating-chip.top-left {
   top: 15px;
   left: 5px;
-  animation-delay: 0s;
+  animation: floatLevitate 5s ease-in-out infinite;
 }
 
 .floating-chip.bottom-right {
   bottom: 20px;
   right: 5px;
-  animation-delay: 2s;
+  animation: floatLevitateOpposite 6s ease-in-out infinite 0.8s;
 }
 
-@keyframes floatSubtle {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-8px); }
+@keyframes floatLevitate {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+    box-shadow: 0 8px 24px rgba(37, 29, 26, 0.1);
+  }
+  50% {
+    transform: translateY(-10px) rotate(1deg);
+    box-shadow: 0 18px 36px rgba(201, 152, 49, 0.28);
+  }
+}
+
+@keyframes floatLevitateOpposite {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+    box-shadow: 0 8px 24px rgba(37, 29, 26, 0.1);
+  }
+  50% {
+    transform: translateY(10px) rotate(-1.2deg);
+    box-shadow: 0 18px 36px rgba(181, 71, 20, 0.28);
+  }
+}
+
+/* Festive Sparkles Canvas & Glow Orbs */
+.festive-sparkles-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.hero-glow-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(75px);
+  pointer-events: none;
+  opacity: 0.5;
+  animation: orbPulse 9s ease-in-out infinite alternate;
+  z-index: 1;
+}
+
+.hero-glow-orb.gold {
+  width: 380px;
+  height: 380px;
+  background: radial-gradient(circle, rgba(223, 176, 71, 0.45) 0%, rgba(201, 152, 49, 0) 70%);
+  top: -80px;
+  right: 8%;
+}
+
+.hero-glow-orb.maroon {
+  width: 320px;
+  height: 320px;
+  background: radial-gradient(circle, rgba(138, 25, 46, 0.35) 0%, rgba(82, 13, 26, 0) 70%);
+  bottom: -60px;
+  left: 4%;
+  animation-delay: -4.5s;
+}
+
+@keyframes orbPulse {
+  0% { transform: scale(1) translate(0, 0); opacity: 0.35; }
+  50% { transform: scale(1.18) translate(18px, -18px); opacity: 0.6; }
+  100% { transform: scale(0.92) translate(-14px, 12px); opacity: 0.4; }
 }
 
 .chip-icon {
@@ -1355,11 +1443,22 @@ ul, ol {
   text-decoration: none;
   transition: all var(--transition-normal);
   border: 2px solid #fff;
+  animation: waAttention 7s ease-in-out infinite;
+}
+
+@keyframes waAttention {
+  0%, 86%, 100% { transform: scale(1) rotate(0deg); }
+  88% { transform: scale(1.08) rotate(-4deg); }
+  90% { transform: scale(1.08) rotate(4deg); }
+  92% { transform: scale(1.08) rotate(-3deg); }
+  94% { transform: scale(1.06) rotate(2deg); }
+  96% { transform: scale(1) rotate(0deg); }
 }
 
 .floating-whatsapp:hover {
-  transform: translateY(-4px) scale(1.03);
-  box-shadow: 0 12px 30px rgba(37, 211, 102, 0.55);
+  transform: translateY(-4px) scale(1.05) !important;
+  box-shadow: 0 14px 34px rgba(37, 211, 102, 0.6);
+  animation-play-state: paused;
 }
 
 .whatsapp-pulse {
