@@ -268,11 +268,13 @@
           <div class="filter-bar">
             <div class="filter-pills" id="orderStatusFilters">
               <button type="button" class="filter-pill active" onclick="ADMIN.filterOrders('all')">All Orders</button>
+              <button type="button" class="filter-pill" onclick="ADMIN.filterOrders('paid')">💳 Paid</button>
+              <button type="button" class="filter-pill" onclick="ADMIN.filterOrders('pending')">⏳ Pending</button>
+              <button type="button" class="filter-pill" onclick="ADMIN.filterOrders('failed')">❌ Failed</button>
+              <button type="button" class="filter-pill" onclick="ADMIN.filterOrders('refunded')">🔄 Refunded</button>
               <button type="button" class="filter-pill" onclick="ADMIN.filterOrders('confirmed')">Confirmed</button>
-              <button type="button" class="filter-pill" onclick="ADMIN.filterOrders('packed')">Packed</button>
               <button type="button" class="filter-pill" onclick="ADMIN.filterOrders('shipped')">Shipped</button>
               <button type="button" class="filter-pill" onclick="ADMIN.filterOrders('delivered')">Delivered</button>
-              <button type="button" class="filter-pill" onclick="ADMIN.filterOrders('cancelled')">Cancelled</button>
             </div>
 
             <div class="search-input-wrap">

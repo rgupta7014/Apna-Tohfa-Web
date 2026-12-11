@@ -6,6 +6,29 @@ const fs = require('fs');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const db = require('./backend/db');
+const crypto = require('crypto');
+const invoiceService = require('./backend/services/invoiceService');
+const emailService = require('./backend/services/emailService');
+const whatsappService = require('./backend/services/whatsappService');
+
+// Razorpay SDK — loaded lazily so the server still starts even without keys
+let Razorpay = null;
+let razorpayInstance = null;
+function getRazorpay() {
+  if (!razorpayInstance) {
+    try {
+      Razorpay = require('razorpay');
+      const keyId = process.env.RAZORPAY_KEY_ID || '';
+      const keySecret = process.env.RAZORPAY_KEY_SECRET || '';
+      if (keyId && keySecret && !keyId.includes('XXXX')) {
+        razorpayInstance = new Razorpay({ key_id: keyId, key_secret: keySecret });
+      }
+    } catch (e) {
+      console.warn('⚠️  Razorpay SDK not found. Run: npm install razorpay');
+    }
+  }
+  return razorpayInstance;
+}
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -13,7 +36,12 @@ const JWT_SECRET = process.env.JWT_SECRET || 'apna_tohfa_festive_secret_key_2026
 
 // Middlewares
 app.use(cors());
-app.use(express.json({ limit: '50mb' }));
+app.use(express.json({
+  limit: '50mb',
+  verify: (req, res, buf) => {
+    req.rawBody = buf;
+  }
+}));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 // Never cache API responses in browsers so Admin changes appear immediately on storefront
@@ -251,6 +279,343 @@ app.get('/api/custom-items', async (req, res) => {
   }
 });
 
+// -----------------------------------------------------------------------------
+// RAZORPAY PAYMENT GATEWAY & AUTOMATED BILLING ROUTES
+// -----------------------------------------------------------------------------
+
+// GET Razorpay config (public key) — safe to expose to frontend
+app.get('/api/payment/razorpay/config', (req, res) => {
+  const keyId = process.env.RAZORPAY_KEY_ID || '';
+  const enabled = keyId && !keyId.includes('XXXX');
+  res.json({
+    success: true,
+    enabled,
+    keyId: enabled ? keyId : null,
+    currency: process.env.STORE_CURRENCY || 'INR'
+  });
+});
+
+// POST Create Razorpay Order (Secure server-side order & trusted price calculation)
+app.post('/api/payment/razorpay/create-order', async (req, res) => {
+  try {
+    const rp = getRazorpay();
+    if (!rp) {
+      return res.status(503).json({
+        success: false,
+        message: 'Razorpay gateway is not configured. Please add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to your .env file.'
+      });
+    }
+
+    const { customer, items, couponApplied, giftMessage } = req.body;
+
+    // 1. Mandatory Customer Fields Validation
+    if (!customer) {
+      return res.status(400).json({ success: false, message: 'Customer details are required' });
+    }
+
+    const name = (customer.name || '').trim();
+    const email = (customer.email || '').trim().toLowerCase();
+    const phone = (customer.phone || '').trim().replace(/\D/g, '');
+    const address = (customer.address || '').trim();
+    const city = (customer.city || '').trim();
+    const state = (customer.state || '').trim();
+    const pincode = (customer.pincode || '').trim().replace(/\D/g, '');
+
+    if (!name || !email || !phone || !address || !city || !state || !pincode) {
+      return res.status(400).json({ success: false, message: 'All customer delivery fields are mandatory' });
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ success: false, message: 'Please provide a valid email address' });
+    }
+
+    if (phone.length !== 10) {
+      return res.status(400).json({ success: false, message: 'Please provide a valid 10-digit mobile number' });
+    }
+
+    if (pincode.length !== 6) {
+      return res.status(400).json({ success: false, message: 'Please provide a valid 6-digit Indian PIN code' });
+    }
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ success: false, message: 'Your hamper cart cannot be empty' });
+    }
+
+    // 2. Server-side trusted price calculation (NEVER trust browser submitted amounts!)
+    const pricing = await db.calculateOrderPricing(items, couponApplied);
+    if (!pricing || pricing.grandTotal < 1) {
+      return res.status(400).json({ success: false, message: 'Invalid order total' });
+    }
+
+    // 3. Create initial order in DB with PENDING payment status
+    const dbOrder = await db.createOrder({
+      customer: {
+        name,
+        email,
+        phone,
+        address,
+        city,
+        state,
+        pincode,
+        giftMessage: giftMessage || customer.giftMessage || ''
+      },
+      paymentMethod: 'razorpay',
+      paymentStatus: 'PENDING',
+      items: pricing.items,
+      subtotal: pricing.subtotal,
+      shipping: pricing.shipping,
+      discount: pricing.discount,
+      couponApplied: pricing.couponApplied,
+      grandTotal: pricing.grandTotal
+    });
+
+    // 4. Create Razorpay order on Razorpay servers (amount in paise: ₹1 = 100 paise)
+    const amountInPaise = Math.round(pricing.grandTotal * 100);
+    if (!Number.isFinite(amountInPaise) || amountInPaise < 100) {
+      return res.status(400).json({ success: false, message: 'Order amount must be at least 100 paise (₹1)' });
+    }
+    const rpOptions = {
+      amount: amountInPaise,
+      currency: 'INR',
+      receipt: dbOrder.orderId,
+      notes: {
+        order_id: dbOrder.orderId,
+        invoice_number: dbOrder.invoiceNumber,
+        customer_name: name,
+        customer_email: email,
+        customer_phone: phone
+      }
+    };
+
+    const rzpOrder = await rp.orders.create(rpOptions);
+
+    // Save Razorpay order ID in DB
+    await db.updateOrderPayment(dbOrder.orderId, {
+      paymentStatus: 'PENDING',
+      razorpayOrderId: rzpOrder.id
+    });
+
+    res.json({
+      success: true,
+      order_id: rzpOrder.id,
+      amount: rzpOrder.amount,
+      currency: rzpOrder.currency,
+      order: rzpOrder,
+      orderId: dbOrder.orderId,
+      invoiceNumber: dbOrder.invoiceNumber,
+      grandTotal: pricing.grandTotal
+    });
+  } catch (err) {
+    console.error('Razorpay create-order error:', err);
+    const statusCode = err && err.statusCode === 401 ? 401 : 500;
+    const message = statusCode === 401
+      ? 'Razorpay authentication failed. Please check your API credentials.'
+      : ((err && (err.description || err.message)) || 'Failed to create Razorpay payment order');
+    res.status(statusCode).json({ success: false, message });
+  }
+});
+
+// POST Verify Razorpay Payment Signature, Mark PAID, Generate PDF Invoice & Email Customer
+app.post('/api/payment/razorpay/verify', async (req, res) => {
+  try {
+    const {
+      razorpay_order_id,
+      razorpay_payment_id,
+      razorpay_signature,
+      orderId
+    } = req.body;
+
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      return res.status(400).json({ success: false, message: 'Missing Razorpay payment verification fields' });
+    }
+
+    const keySecret = process.env.RAZORPAY_KEY_SECRET || '';
+    if (!keySecret || keySecret.includes('XXXX')) {
+      return res.status(503).json({ success: false, message: 'Razorpay secret key not configured' });
+    }
+
+    // 1. Verify HMAC-SHA256 signature
+    const hmac = crypto.createHmac('sha256', keySecret);
+    hmac.update(`${razorpay_order_id}|${razorpay_payment_id}`);
+    const generatedSignature = hmac.digest('hex');
+
+    if (generatedSignature !== razorpay_signature) {
+      console.error(`🚨 Payment signature mismatch! Expected: ${generatedSignature}, Received: ${razorpay_signature}`);
+      return res.status(400).json({ success: false, message: 'Payment signature verification failed. Payment may be tampered.' });
+    }
+
+    // 2. Fetch the corresponding order from DB
+    let order = null;
+    if (orderId) {
+      order = await db.getOrderById(orderId);
+    }
+    if (!order && razorpay_order_id) {
+      order = await db.getOrderByRazorpayOrderId(razorpay_order_id);
+    }
+
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order record not found for verification' });
+    }
+
+    // 3. Idempotency Check: if already marked PAID, return existing order
+    if (order.paymentStatus === 'PAID') {
+      return res.json({
+        success: true,
+        message: 'Order already verified and confirmed!',
+        paymentId: order.razorpayPaymentId || razorpay_payment_id,
+        orderId: order.orderId,
+        order,
+        invoiceUrl: `/api/orders/${order.orderId}/invoice`
+      });
+    }
+
+    // 4. Update order payment status to PAID
+    const updatedOrder = await db.updateOrderPayment(order.orderId, {
+      paymentStatus: 'PAID',
+      razorpayOrderId: razorpay_order_id,
+      razorpayPaymentId: razorpay_payment_id,
+      razorpaySignature: razorpay_signature
+    });
+
+    const settings = await db.getSettings();
+
+    // 5. Automated Email Confirmation with PDF Invoice attached (Non-blocking background delivery)
+    let emailStatus = 'pending';
+    try {
+      const emailResult = await emailService.sendOrderConfirmationEmail(updatedOrder, settings);
+      await db.updateOrderEmailStatus(updatedOrder.orderId, emailResult);
+      emailStatus = emailResult.success ? 'sent' : (emailResult.simulated ? 'simulated' : 'failed');
+    } catch (emailErr) {
+      console.error('Email sending exception:', emailErr);
+      await db.updateOrderEmailStatus(updatedOrder.orderId, { success: false, error: emailErr.message });
+      emailStatus = 'failed';
+    }
+
+    // 6. Automated WhatsApp Notification (Non-blocking background delivery)
+    whatsappService.sendOrderConfirmationWhatsApp(updatedOrder, settings).catch(waErr => {
+      console.error('WhatsApp sending exception:', waErr.message);
+    });
+
+    res.json({
+      success: true,
+      message: '✅ Payment verified and order confirmed!',
+      paymentId: razorpay_payment_id,
+      orderId: updatedOrder.orderId,
+      invoiceNumber: updatedOrder.invoiceNumber,
+      order: updatedOrder,
+      invoiceUrl: `/api/orders/${updatedOrder.orderId}/invoice`,
+      emailStatus
+    });
+  } catch (err) {
+    console.error('Razorpay verify error:', err);
+    res.status(500).json({ success: false, message: err.message || 'Payment verification failed' });
+  }
+});
+
+// POST Razorpay Webhook (Handles asynchronous payment captures, failures, and refunds)
+app.post('/api/payment/razorpay/webhook', async (req, res) => {
+  try {
+    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || '';
+    if (webhookSecret) {
+      const signature = req.headers['x-razorpay-signature'];
+      const rawPayload = req.rawBody || JSON.stringify(req.body);
+      const digest = crypto.createHmac('sha256', webhookSecret).update(rawPayload).digest('hex');
+
+      if (digest !== signature) {
+        console.warn('⚠️ Webhook signature mismatch.');
+        return res.status(400).json({ success: false, message: 'Invalid webhook signature' });
+      }
+    }
+
+    const event = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+    const eventType = event.event;
+    const payload = event.payload || {};
+
+    console.log(`📡 [Razorpay Webhook] Event: ${eventType}`, payload.payment?.entity?.id || '');
+
+    if (eventType === 'payment.captured' || eventType === 'order.paid') {
+      const payment = payload.payment?.entity || {};
+      const rpOrderId = payment.order_id;
+      const rpPaymentId = payment.id;
+
+      if (rpOrderId) {
+        const order = await db.getOrderByRazorpayOrderId(rpOrderId);
+        if (order && order.paymentStatus !== 'PAID') {
+          const updated = await db.updateOrderPayment(order.orderId, {
+            paymentStatus: 'PAID',
+            razorpayPaymentId: rpPaymentId,
+            razorpayOrderId: rpOrderId,
+            note: `Payment confirmed via webhook (${eventType})`
+          });
+
+          // Send confirmation email if not yet sent
+          if (!updated.emailSent) {
+            const settings = await db.getSettings();
+            const emailResult = await emailService.sendOrderConfirmationEmail(updated, settings);
+            await db.updateOrderEmailStatus(updated.orderId, emailResult);
+
+            // Automated WhatsApp confirmation
+            whatsappService.sendOrderConfirmationWhatsApp(updated, settings).catch(waErr => {
+              console.error('Webhook WhatsApp sending exception:', waErr.message);
+            });
+          }
+        }
+      }
+    } else if (eventType === 'payment.failed') {
+      const payment = payload.payment?.entity || {};
+      const rpOrderId = payment.order_id;
+      if (rpOrderId) {
+        const order = await db.getOrderByRazorpayOrderId(rpOrderId);
+        if (order && order.paymentStatus === 'PENDING') {
+          await db.updateOrderPayment(order.orderId, {
+            paymentStatus: 'FAILED',
+            note: `Payment failed: ${payment.error_description || 'Unknown error'}`
+          });
+        }
+      }
+    } else if (eventType === 'refund.created' || eventType === 'refund.processed') {
+      const payment = payload.payment?.entity || {};
+      const rpOrderId = payment.order_id;
+      if (rpOrderId) {
+        const order = await db.getOrderByRazorpayOrderId(rpOrderId);
+        if (order) {
+          await db.updateOrderPayment(order.orderId, {
+            paymentStatus: 'REFUNDED',
+            note: `Order refunded via Razorpay (Refund ID: ${payload.refund?.entity?.id || 'N/A'})`
+          });
+        }
+      }
+    }
+
+    res.json({ success: true, received: true });
+  } catch (err) {
+    console.error('Webhook processing error:', err);
+    res.status(500).json({ success: false, message: 'Webhook processing error' });
+  }
+});
+
+// GET Customer PDF Invoice Download (Public route with order ID)
+app.get('/api/orders/:id/invoice', async (req, res) => {
+  try {
+    const order = await db.getOrderById(req.params.id);
+    if (!order) {
+      return res.status(404).send('Invoice not found. Please verify your order number.');
+    }
+
+    const settings = await db.getSettings();
+    const pdfBuffer = await invoiceService.generateInvoiceBuffer(order, settings);
+
+    const filename = `ApnaTohfa_Invoice_${order.orderId}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    res.send(pdfBuffer);
+  } catch (err) {
+    console.error('Invoice generation error:', err);
+    res.status(500).send('Failed to generate PDF invoice. Please contact support.');
+  }
+});
+
 // Place New Order
 app.post('/api/orders', async (req, res) => {
   try {
@@ -443,11 +808,11 @@ app.get('/api/admin/stats', requireAdminAuth, async (req, res) => {
   }
 });
 
-// All Orders
+// All Orders (with filters for status, paymentStatus, and search)
 app.get('/api/admin/orders', requireAdminAuth, async (req, res) => {
   try {
-    const { status, search } = req.query;
-    const orders = await db.getOrders({ status, search });
+    const { status, paymentStatus, search } = req.query;
+    const orders = await db.getOrders({ status, paymentStatus, search });
     res.json({ success: true, count: orders.length, orders });
   } catch (err) {
     console.error('Error fetching admin orders:', err);
@@ -466,6 +831,62 @@ app.get('/api/admin/orders/:id', requireAdminAuth, async (req, res) => {
   } catch (err) {
     console.error('Error fetching order:', err);
     res.status(500).json({ success: false, message: 'Failed to fetch order details' });
+  }
+});
+
+// Admin Download PDF Invoice
+app.get('/api/admin/orders/:id/invoice', requireAdminAuth, async (req, res) => {
+  try {
+    const order = await db.getOrderById(req.params.id);
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+
+    const settings = await db.getSettings();
+    const pdfBuffer = await invoiceService.generateInvoiceBuffer(order, settings);
+
+    const filename = `ApnaTohfa_Invoice_${order.orderId}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    res.send(pdfBuffer);
+  } catch (err) {
+    console.error('Admin invoice download error:', err);
+    res.status(500).json({ success: false, message: 'Failed to generate PDF invoice' });
+  }
+});
+
+// Admin Resend Invoice Confirmation Email
+app.post('/api/admin/orders/:id/resend-email', requireAdminAuth, async (req, res) => {
+  try {
+    const order = await db.getOrderById(req.params.id);
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+
+    const settings = await db.getSettings();
+    // Temporarily clear emailSent so sendOrderConfirmationEmail will dispatch
+    const orderToSend = { ...order, emailSent: false };
+    const emailResult = await emailService.sendOrderConfirmationEmail(orderToSend, settings);
+
+    await db.updateOrderEmailStatus(order.orderId, emailResult);
+
+    if (emailResult.success) {
+      res.json({
+        success: true,
+        message: `Invoice email successfully resent to ${order.customer?.email}!`,
+        result: emailResult
+      });
+    } else {
+      res.json({
+        success: false,
+        message: emailResult.error || 'Failed to send email. Check SMTP/Resend credentials in .env.',
+        simulated: emailResult.simulated
+      });
+    }
+  } catch (err) {
+    console.error('Admin resend email error:', err);
+    res.status(500).json({ success: false, message: 'Exception while resending email' });
   }
 });
 

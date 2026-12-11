@@ -104,19 +104,31 @@ const CouponSchema = new mongoose.Schema({
 // Order Schema
 const OrderSchema = new mongoose.Schema({
   orderId: { type: String, required: true, unique: true },
+  invoiceNumber: { type: String },
+  invoiceDate: { type: Date },
   customer: {
     name: { type: String, required: true },
     phone: { type: String, required: true },
-    email: { type: String },
+    email: { type: String, required: true },
     address: { type: String, required: true },
     city: { type: String, required: true },
-    state: { type: String },
+    state: { type: String, required: true },
     pincode: { type: String, required: true },
     giftMessage: { type: String }
   },
-  paymentMethod: { type: String, default: 'upi' },
-  paymentStatus: { type: String, default: 'Paid' },
+  paymentMethod: { type: String, default: 'razorpay' },
+  paymentStatus: {
+    type: String,
+    enum: ['PENDING', 'PAID', 'FAILED', 'REFUNDED'],
+    default: 'PENDING'
+  },
   orderStatus: { type: String, default: 'Confirmed' },
+  razorpayOrderId: { type: String },
+  razorpayPaymentId: { type: String },
+  razorpaySignature: { type: String },
+  emailSent: { type: Boolean, default: false },
+  emailSentAt: { type: Date },
+  emailError: { type: String },
   courier: {
     partner: { type: String },
     awb: { type: String },
@@ -136,7 +148,7 @@ const OrderSchema = new mongoose.Schema({
     timestamp: { type: Date, default: Date.now },
     note: { type: String }
   }]
-});
+}, { timestamps: true });
 
 // Corporate Lead Schema
 const CorporateLeadSchema = new mongoose.Schema({

@@ -16,7 +16,7 @@ const APNA_DATA = {
   "hours": "Mon – Sun: 9:00 AM – 9:00 PM IST",
   "instagram": "https://www.instagram.com/apna.tohfa?cplk=MmRjZDFraWVmbm8y",
   "instagramHandle": "@apnatohfa.official",
-  "hidePrices": true
+  "hidePrices": false
 },
   "categories": [
     {

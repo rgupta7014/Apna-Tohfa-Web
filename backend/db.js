@@ -53,7 +53,7 @@ function getDefaultSeed() {
       activeCouponPill: '',
       freeShippingThreshold: 5000,
       standardShippingFee: 99,
-      hidePrices: true
+      hidePrices: false
     },
     categories: [
       { id: 'budget', title: 'Budget Hampers (Under ₹500)', subtitle: 'Thoughtful & pocket-friendly festive joy', priceTag: 'Under ₹500', minPrice: 299, badge: 'Festive Value', icon: '✨' },
@@ -1262,16 +1262,89 @@ class StoreDB {
   // ---------------------------------------------------------------------------
   // ORDERS
   // ---------------------------------------------------------------------------
+  async calculateOrderPricing(items = [], couponCode = '') {
+    const products = await this.getProducts();
+    const settings = await this.getSettings();
+
+    let subtotal = 0;
+    const verifiedItems = [];
+
+    for (const item of items) {
+      const prod = products.find(p => p.id === item.id);
+      // Trust server price, fallback to item.price only if item not in catalog
+      const unitPrice = prod && prod.price ? Number(prod.price) : (Number(item.price) || 0);
+      const quantity = Math.max(1, Number(item.quantity) || 1);
+      const lineTotal = unitPrice * quantity;
+
+      subtotal += lineTotal;
+      verifiedItems.push({
+        id: item.id || (prod ? prod.id : 'custom-hamper'),
+        name: prod ? prod.name : (item.name || 'Festive Hamper'),
+        price: unitPrice,
+        quantity: quantity,
+        image: prod && prod.image ? prod.image : (item.image || 'assets/images/apna-tohfa.jpg'),
+        customJars: item.customJars || [],
+        customBasket: item.customBasket || '',
+        customNote: item.customNote || ''
+      });
+    }
+
+    // Shipping calculations
+    const freeShippingThreshold = Number(settings?.freeShippingThreshold) || 5000;
+    const standardShippingFee = Number(settings?.standardShippingFee) || 99;
+    const shipping = subtotal >= freeShippingThreshold || subtotal === 0 ? 0 : standardShippingFee;
+
+    // Coupon verification
+    let discount = 0;
+    let validatedCoupon = null;
+
+    if (couponCode) {
+      const coupon = await this.getCouponByCode(couponCode);
+      if (coupon && coupon.active) {
+        if (!coupon.minSpend || subtotal >= coupon.minSpend) {
+          validatedCoupon = coupon.code;
+          if (coupon.discountPercent) {
+            discount = Math.round((subtotal * coupon.discountPercent) / 100);
+          } else if (coupon.discountFlat) {
+            discount = Math.min(coupon.discountFlat, subtotal);
+          }
+        }
+      }
+    }
+
+    const grandTotal = Math.max(0, subtotal + shipping - discount);
+
+    return {
+      subtotal,
+      shipping,
+      discount,
+      grandTotal,
+      couponApplied: validatedCoupon,
+      items: verifiedItems
+    };
+  }
+
   async getOrders(filter = {}) {
     if (this.isMongo) {
       const query = {};
+      if (filter.paymentStatus && filter.paymentStatus !== 'all') {
+        query.paymentStatus = { $regex: new RegExp(`^${filter.paymentStatus}$`, 'i') };
+      }
       if (filter.status && filter.status !== 'all') {
-        query.orderStatus = { $regex: new RegExp(`^${filter.status}$`, 'i') };
+        // Support either orderStatus or paymentStatus
+        const statusVal = filter.status.toLowerCase();
+        if (['paid', 'pending', 'failed', 'refunded'].includes(statusVal)) {
+          query.paymentStatus = { $regex: new RegExp(`^${filter.status}$`, 'i') };
+        } else {
+          query.orderStatus = { $regex: new RegExp(`^${filter.status}$`, 'i') };
+        }
       }
       if (filter.search) {
         const q = filter.search.trim();
         query.$or = [
           { orderId: { $regex: q, $options: 'i' } },
+          { razorpayPaymentId: { $regex: q, $options: 'i' } },
+          { invoiceNumber: { $regex: q, $options: 'i' } },
           { 'customer.name': { $regex: q, $options: 'i' } },
           { 'customer.phone': { $regex: q, $options: 'i' } },
           { 'customer.city': { $regex: q, $options: 'i' } }
@@ -1281,17 +1354,27 @@ class StoreDB {
     }
 
     let list = [...this.data.orders];
+    if (filter.paymentStatus && filter.paymentStatus !== 'all') {
+      list = list.filter(o => (o.paymentStatus || '').toLowerCase() === filter.paymentStatus.toLowerCase());
+    }
     if (filter.status && filter.status !== 'all') {
-      list = list.filter(o => o.orderStatus.toLowerCase() === filter.status.toLowerCase());
+      const statusVal = filter.status.toLowerCase();
+      if (['paid', 'pending', 'failed', 'refunded'].includes(statusVal)) {
+        list = list.filter(o => (o.paymentStatus || '').toLowerCase() === statusVal);
+      } else {
+        list = list.filter(o => (o.orderStatus || '').toLowerCase() === statusVal);
+      }
     }
     if (filter.search) {
       const q = filter.search.toLowerCase().trim();
       list = list.filter(o =>
-        o.orderId.toLowerCase().includes(q) ||
+        (o.orderId && o.orderId.toLowerCase().includes(q)) ||
+        (o.razorpayPaymentId && o.razorpayPaymentId.toLowerCase().includes(q)) ||
+        (o.invoiceNumber && o.invoiceNumber.toLowerCase().includes(q)) ||
         (o.customer && (
-          o.customer.name.toLowerCase().includes(q) ||
-          o.customer.phone.includes(q) ||
-          o.customer.city.toLowerCase().includes(q)
+          (o.customer.name && o.customer.name.toLowerCase().includes(q)) ||
+          (o.customer.phone && o.customer.phone.includes(q)) ||
+          (o.customer.city && o.customer.city.toLowerCase().includes(q))
         ))
       );
     }
@@ -1303,15 +1386,34 @@ class StoreDB {
     if (!id) return null;
     const cleanId = id.trim().toUpperCase();
     if (this.isMongo) {
-      const order = await models.Order.findOne({ orderId: { $regex: new RegExp(`^${cleanId}$`, 'i') } }).lean();
+      const order = await models.Order.findOne({
+        $or: [
+          { orderId: { $regex: new RegExp(`^${cleanId}$`, 'i') } },
+          { razorpayOrderId: cleanId },
+          { invoiceNumber: { $regex: new RegExp(`^${cleanId}$`, 'i') } }
+        ]
+      }).lean();
       if (order) return order;
     }
-    return this.data.orders.find(o => o.orderId.toUpperCase() === cleanId) || null;
+    return this.data.orders.find(o =>
+      (o.orderId && o.orderId.toUpperCase() === cleanId) ||
+      (o.razorpayOrderId && o.razorpayOrderId === cleanId) ||
+      (o.invoiceNumber && o.invoiceNumber.toUpperCase() === cleanId)
+    ) || null;
+  }
+
+  async getOrderByRazorpayOrderId(rpOrderId) {
+    if (!rpOrderId) return null;
+    if (this.isMongo) {
+      return await models.Order.findOne({ razorpayOrderId: rpOrderId }).lean();
+    }
+    return this.data.orders.find(o => o.razorpayOrderId === rpOrderId) || null;
   }
 
   async createOrder(orderPayload) {
     const randomNum = Math.floor(1000 + Math.random() * 9000);
     const orderId = orderPayload.orderId || `AT-2026-${randomNum}`;
+    const invoiceNumber = orderPayload.invoiceNumber || `INV-2026-${randomNum}`;
     const now = new Date();
     const estDeliveryDate = new Date(now.getTime() + (3 * 24 * 60 * 60 * 1000));
     const estDeliveryStr = estDeliveryDate.toLocaleDateString('en-IN', {
@@ -1321,12 +1423,23 @@ class StoreDB {
       year: 'numeric'
     });
 
+    const isOnlinePayment = (orderPayload.paymentMethod || 'razorpay').toLowerCase() === 'razorpay';
+    const initialPaymentStatus = orderPayload.paymentStatus || (isOnlinePayment ? 'PENDING' : 'PAID');
+
     const newOrder = {
       orderId,
+      invoiceNumber,
+      invoiceDate: now.toISOString(),
       customer: orderPayload.customer,
-      paymentMethod: orderPayload.paymentMethod || 'upi',
-      paymentStatus: orderPayload.paymentStatus || 'Paid',
-      orderStatus: 'Confirmed',
+      paymentMethod: orderPayload.paymentMethod || 'razorpay',
+      paymentStatus: initialPaymentStatus,
+      orderStatus: initialPaymentStatus === 'PAID' ? 'Confirmed' : 'Pending Payment',
+      razorpayOrderId: orderPayload.razorpayOrderId || null,
+      razorpayPaymentId: orderPayload.razorpayPaymentId || null,
+      razorpaySignature: orderPayload.razorpaySignature || null,
+      emailSent: false,
+      emailSentAt: null,
+      emailError: null,
       courier: null,
       items: orderPayload.items || [],
       subtotal: Number(orderPayload.subtotal) || 0,
@@ -1337,14 +1450,21 @@ class StoreDB {
       datePlaced: now.toISOString(),
       estimatedDelivery: orderPayload.estimatedDelivery || estDeliveryStr,
       timeline: [
-        { status: 'Order Placed', timestamp: now.toISOString(), note: 'Order placed via online checkout' },
-        { status: 'Confirmed', timestamp: now.toISOString(), note: 'Payment verified and festive order confirmed' }
+        { status: 'Order Created', timestamp: now.toISOString(), note: 'Order initiated at online checkout' }
       ]
     };
 
+    if (initialPaymentStatus === 'PAID') {
+      newOrder.timeline.push({
+        status: 'Confirmed',
+        timestamp: now.toISOString(),
+        note: 'Payment verified and festive hamper order confirmed'
+      });
+    }
+
     if (this.isMongo) {
       await models.Order.create(newOrder);
-      if (newOrder.couponApplied) {
+      if (newOrder.couponApplied && initialPaymentStatus === 'PAID') {
         await models.Coupon.findOneAndUpdate(
           { code: newOrder.couponApplied.toUpperCase() },
           { $inc: { usedCount: 1 } }
@@ -1353,13 +1473,83 @@ class StoreDB {
     }
 
     this.data.orders.unshift(newOrder);
-    if (newOrder.couponApplied) {
+    if (newOrder.couponApplied && initialPaymentStatus === 'PAID') {
       const c = this.data.coupons.find(cp => cp.code.toUpperCase() === newOrder.couponApplied.toUpperCase());
       if (c) c.usedCount = (c.usedCount || 0) + 1;
     }
     this.saveLocal();
 
     return newOrder;
+  }
+
+  async updateOrderPayment(orderId, paymentData = {}) {
+    const timestamp = new Date().toISOString();
+    const updateFields = {
+      paymentStatus: paymentData.paymentStatus || 'PAID',
+      orderStatus: 'Confirmed'
+    };
+    if (paymentData.razorpayOrderId) updateFields.razorpayOrderId = paymentData.razorpayOrderId;
+    if (paymentData.razorpayPaymentId) updateFields.razorpayPaymentId = paymentData.razorpayPaymentId;
+    if (paymentData.razorpaySignature) updateFields.razorpaySignature = paymentData.razorpaySignature;
+    if (!paymentData.invoiceDate) updateFields.invoiceDate = timestamp;
+
+    const timelineEntry = {
+      status: paymentData.paymentStatus || 'PAID',
+      timestamp,
+      note: paymentData.note || `Payment verified successfully via Razorpay (Payment ID: ${paymentData.razorpayPaymentId || 'N/A'})`
+    };
+
+    if (this.isMongo) {
+      const updated = await models.Order.findOneAndUpdate(
+        { orderId: { $regex: new RegExp(`^${orderId}$`, 'i') } },
+        {
+          $set: updateFields,
+          $push: { timeline: timelineEntry }
+        },
+        { new: true }
+      ).lean();
+
+      if (updated) {
+        const loc = this.data.orders.find(o => o.orderId.toUpperCase() === orderId.toUpperCase());
+        if (loc) {
+          Object.assign(loc, updateFields);
+          if (!loc.timeline) loc.timeline = [];
+          loc.timeline.push(timelineEntry);
+          this.saveLocal();
+        }
+        return updated;
+      }
+    }
+
+    const order = this.data.orders.find(o => o.orderId.toUpperCase() === orderId.toUpperCase());
+    if (!order) return null;
+
+    Object.assign(order, updateFields);
+    if (!order.timeline) order.timeline = [];
+    order.timeline.push(timelineEntry);
+    this.saveLocal();
+    return order;
+  }
+
+  async updateOrderEmailStatus(orderId, emailResult = {}) {
+    const updateFields = {
+      emailSent: Boolean(emailResult.success),
+      emailSentAt: emailResult.success ? new Date().toISOString() : null,
+      emailError: emailResult.error || null
+    };
+
+    if (this.isMongo) {
+      await models.Order.findOneAndUpdate(
+        { orderId: { $regex: new RegExp(`^${orderId}$`, 'i') } },
+        { $set: updateFields }
+      );
+    }
+
+    const loc = this.data.orders.find(o => o.orderId.toUpperCase() === orderId.toUpperCase());
+    if (loc) {
+      Object.assign(loc, updateFields);
+      this.saveLocal();
+    }
   }
 
   async updateOrderStatus(orderId, status, courierInfo = null, note = '') {

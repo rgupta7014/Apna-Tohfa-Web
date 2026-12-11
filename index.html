@@ -1137,8 +1137,13 @@
                   </div>
 
                   <div class="form-group">
+                    <label for="coPincode">Postal Pincode *</label>
+                    <input type="text" id="coPincode" name="pincode" class="form-control" placeholder="6-digit Indian Pincode" maxlength="6" oninput="APNA_APP.handlePincodeLookup(this.value)" required>
+                  </div>
+
+                  <div class="form-group">
                     <label for="coCity">City / District *</label>
-                    <input type="text" id="coCity" name="city" class="form-control" placeholder="Enter city / district" required>
+                    <input type="text" id="coCity" name="city" class="form-control" placeholder="Auto-filled from pincode" required>
                   </div>
 
                   <div class="form-group">
@@ -1163,11 +1168,6 @@
                     </select>
                   </div>
 
-                  <div class="form-group">
-                    <label for="coPincode">Postal Pincode *</label>
-                    <input type="text" id="coPincode" name="pincode" class="form-control" placeholder="6-digit Indian Pincode" maxlength="6" required>
-                  </div>
-
                   <div class="form-group full">
                     <label for="coGiftMessage">Complimentary Festive Card Message (Optional)</label>
                     <textarea id="coGiftMessage" name="giftMessage" class="form-control" rows="2" placeholder="Wishing you and your family a joyous, prosperous and sparkling Deepavali! - From..."></textarea>
@@ -1178,23 +1178,34 @@
               <!-- Payment Method Selection -->
               <div class="checkout-card">
                 <h3 class="checkout-card-title">
-                  <span>💬</span> Order & Payment Method
+                  <span>💳</span> Order &amp; Payment Method
                 </h3>
                 <p style="font-size: 0.82rem; color: var(--dark-500); margin-bottom: 14px;">
-                  Orders are assisted directly by our team via WhatsApp & Phone helpline (no online payment gateway required). Choose your preferred mode:
+                  Pay securely online via Razorpay (UPI, Card, Net Banking, Wallets) or choose WhatsApp/Phone for assisted ordering. 100% safe &amp; encrypted.
                 </p>
 
                 <div class="payment-methods-grid">
-                  <div class="payment-method-option selected" data-method="whatsapp" onclick="APNA_APP.selectPaymentMethod('whatsapp')">
+                  <div class="payment-method-option selected" data-method="razorpay" onclick="APNA_APP.selectPaymentMethod('razorpay')">
                     <div class="pm-left">
-                      <input type="radio" name="paymentMethod" value="whatsapp" checked>
-                      <span class="pm-icon" style="color: #25D366;">💬</span>
+                      <input type="radio" name="paymentMethod" value="razorpay" checked>
+                      <span class="pm-icon" style="color: #072654;">💳</span>
                       <div>
-                        <div class="pm-title">WhatsApp Order & Payment (Instant)</div>
-                        <div class="pm-subtitle">Chat directly on WhatsApp (<span class="brand-phone-display">+91 9950263957</span>). Pay via UPI / QR code with instant confirmation.</div>
+                        <div class="pm-title">Pay Online &mdash; Razorpay <span style="font-size:0.72rem; background:#072654; color:#fff; padding:2px 7px; border-radius:10px; margin-left:4px; vertical-align:middle;">Secure</span></div>
+                        <div class="pm-subtitle">UPI, Credit/Debit Card, Net Banking, Wallets &mdash; instant payment confirmation. Powered by Razorpay.</div>
                       </div>
                     </div>
                     <span class="badge badge-bestseller">Recommended</span>
+                  </div>
+
+                  <div class="payment-method-option" data-method="whatsapp" onclick="APNA_APP.selectPaymentMethod('whatsapp')">
+                    <div class="pm-left">
+                      <input type="radio" name="paymentMethod" value="whatsapp">
+                      <span class="pm-icon" style="color: #25D366;">💬</span>
+                      <div>
+                        <div class="pm-title">WhatsApp Order &amp; Payment (Instant)</div>
+                        <div class="pm-subtitle">Chat directly on WhatsApp (<span class="brand-phone-display">+91 9950263957</span>). Pay via UPI / QR code with instant confirmation.</div>
+                      </div>
+                    </div>
                   </div>
 
                   <div class="payment-method-option" data-method="phone" onclick="APNA_APP.selectPaymentMethod('phone')">
@@ -1251,8 +1262,9 @@
                 </div>
 
                 <div style="margin-top: 24px;">
-                  <button type="submit" class="btn btn-primary btn-block btn-lg" style="background: linear-gradient(135deg, #1fa851, #25D366); border: none; font-weight: 700; box-shadow: 0 4px 14px rgba(37,211,102,0.35);">
-                    Confirm Order via WhatsApp / Helpline (<span id="checkoutPlaceOrderBtnTotal">₹0</span>) 💬
+                  <!-- Dynamic button: Razorpay shows "Pay Now", others show WhatsApp/confirm -->
+                  <button type="submit" id="checkoutPlaceOrderBtn" class="btn btn-primary btn-block btn-lg" style="background: linear-gradient(135deg, #072654, #1a3f8f); border: none; font-weight: 700; box-shadow: 0 4px 14px rgba(7,38,84,0.35);">
+                    💳 Pay Now (<span id="checkoutPlaceOrderBtnTotal">₹0</span>)
                   </button>
                   <div style="text-align: center; margin-top: 10px;">
                     <a href="https://wa.me/919950263957" target="_blank" rel="noopener noreferrer" id="checkoutDirectWhatsappLink" style="color: #25D366; font-size: 0.84rem; font-weight: 700; text-decoration: none;">
@@ -1263,8 +1275,8 @@
 
                 <div class="checkout-trust-seals">
                   <div class="trust-seal-item">
-                    <span class="seal-icon">💬</span>
-                    WhatsApp & Phone Assisted
+                    <span class="seal-icon">🔐</span>
+                    Razorpay Secured
                   </div>
                   <div class="trust-seal-item">
                     <span class="seal-icon">🛡️</span>
@@ -1273,6 +1285,10 @@
                   <div class="trust-seal-item">
                     <span class="seal-icon">🪔</span>
                     100% Festive Fresh
+                  </div>
+                  <div class="trust-seal-item">
+                    <span class="seal-icon">💬</span>
+                    WhatsApp Support
                   </div>
                 </div>
               </div>
@@ -1405,8 +1421,10 @@
   </div>
 
   <!-- Scripts -->
-  <script src="js/data.js?v=2.3"></script>
-  <script src="js/cart.js?v=2.3"></script>
-  <script src="js/app.js?v=2.3"></script>
+  <!-- Razorpay Checkout SDK (loaded from Razorpay CDN — required for payment modal) -->
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <script src="js/data.js?v=2.4"></script>
+  <script src="js/cart.js?v=2.4"></script>
+  <script src="js/app.js?v=2.4"></script>
 </body>
 </html>

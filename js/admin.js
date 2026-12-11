@@ -479,12 +479,19 @@ const ADMIN = {
     let list = [...this.orders];
 
     if (this.orderFilter !== 'all') {
-      list = list.filter(o => (o.orderStatus || '').toLowerCase() === this.orderFilter.toLowerCase());
+      const f = this.orderFilter.toLowerCase();
+      if (['paid', 'pending', 'failed', 'refunded'].includes(f)) {
+        list = list.filter(o => (o.paymentStatus || '').toLowerCase() === f);
+      } else {
+        list = list.filter(o => (o.orderStatus || '').toLowerCase() === f);
+      }
     }
 
     if (this.orderSearch) {
       list = list.filter(o =>
-        o.orderId.toLowerCase().includes(this.orderSearch) ||
+        (o.orderId && o.orderId.toLowerCase().includes(this.orderSearch)) ||
+        (o.razorpayPaymentId && o.razorpayPaymentId.toLowerCase().includes(this.orderSearch)) ||
+        (o.invoiceNumber && o.invoiceNumber.toLowerCase().includes(this.orderSearch)) ||
         (o.customer?.name && o.customer.name.toLowerCase().includes(this.orderSearch)) ||
         (o.customer?.phone && o.customer.phone.includes(this.orderSearch)) ||
         (o.customer?.city && o.customer.city.toLowerCase().includes(this.orderSearch))
@@ -500,13 +507,29 @@ const ADMIN = {
       const dateStr = o.datePlaced ? new Date(o.datePlaced).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Recent';
       const itemsCount = (o.items || []).reduce((acc, i) => acc + (i.quantity || 1), 0);
 
+      // Payment Status Badge
+      const pStatus = (o.paymentStatus || 'PENDING').toUpperCase();
+      let pBadgeClass = 'status-pending';
+      let pBadgeStyle = 'background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.35);';
+      if (pStatus === 'PAID') {
+        pBadgeStyle = 'background: rgba(16,185,129,0.18); color: #34d399; border: 1px solid rgba(16,185,129,0.35);';
+      } else if (pStatus === 'FAILED') {
+        pBadgeStyle = 'background: rgba(239,68,68,0.18); color: #f87171; border: 1px solid rgba(239,68,68,0.35);';
+      } else if (pStatus === 'REFUNDED') {
+        pBadgeStyle = 'background: rgba(168,85,247,0.18); color: #c084fc; border: 1px solid rgba(168,85,247,0.35);';
+      }
+
       return `
         <tr>
-          <td><strong style="color: var(--gold-400);">#${o.orderId}</strong></td>
+          <td>
+            <strong style="color: var(--gold-400);">#${o.orderId}</strong>
+            ${o.invoiceNumber ? `<div style="font-size: 0.68rem; color: var(--text-dim); margin-top: 2px;">${o.invoiceNumber}</div>` : ''}
+          </td>
           <td style="font-size: 0.78rem;">${dateStr}</td>
           <td>
             <div style="font-weight: 600; color: #fff;">${o.customer?.name || 'Customer'}</div>
             <div style="font-size: 0.75rem; color: var(--text-dim);">📞 ${o.customer?.phone || 'N/A'}</div>
+            <div style="font-size: 0.72rem; color: var(--text-dim);">${o.customer?.email || ''}</div>
           </td>
           <td>
             <div style="font-size: 0.85rem;">${o.customer?.city || 'India'}, ${o.customer?.state || ''}</div>
@@ -514,9 +537,12 @@ const ADMIN = {
           </td>
           <td><strong style="color: #fff; font-size: 0.95rem;">₹${(o.grandTotal || 0).toLocaleString('en-IN')}</strong></td>
           <td>
-            <span style="font-size: 0.75rem; text-transform: uppercase; background: rgba(255,255,255,0.06); padding: 3px 7px; border-radius: 4px;">
-              ${o.paymentMethod || 'UPI'}
+            <span class="status-badge" style="font-size: 0.72rem; padding: 2px 7px; border-radius: 4px; ${pBadgeStyle}">
+              ${pStatus}
             </span>
+            <div style="font-size: 0.68rem; color: var(--text-dim); margin-top: 3px; font-family: monospace;">
+              ${o.razorpayPaymentId ? o.razorpayPaymentId.substring(0, 14) + '...' : (o.paymentMethod || 'UPI')}
+            </div>
           </td>
           <td>
             <span class="status-badge status-${(o.orderStatus || 'confirmed').toLowerCase()}">
@@ -524,9 +550,15 @@ const ADMIN = {
             </span>
           </td>
           <td>
-            <div style="display: flex; gap: 6px;">
-              <button class="btn btn-primary btn-sm" onclick="ADMIN.openOrderModal('${o.orderId}')">
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <button class="btn btn-primary btn-sm" onclick="ADMIN.openOrderModal('${o.orderId}')" title="Manage Order & Logistics">
                 Manage 📦
+              </button>
+              <button class="btn btn-secondary btn-sm" onclick="ADMIN.downloadInvoice('${o.orderId}')" title="Download PDF Invoice" style="background: rgba(212,175,55,0.12); border-color: var(--gold-500); color: var(--gold-300);">
+                📄 PDF
+              </button>
+              <button class="btn btn-sm" onclick="ADMIN.whatsappCustomer('${o.orderId}', 'confirmed')" title="Chat with Customer on WhatsApp" style="background: #25D366; color: #fff; border: none; font-weight: 600; padding: 4px 8px; border-radius: 4px; display: inline-flex; align-items: center; gap: 4px; font-size: 0.75rem;">
+                <span>💬</span> WhatsApp
               </button>
             </div>
           </td>
@@ -547,6 +579,58 @@ const ADMIN = {
 
     const body = document.getElementById('orderModalBody');
     body.innerHTML = `
+      <!-- Billing & Automated Invoice Actions Bar -->
+      <div style="background: rgba(212,175,55,0.06); border: 1px solid rgba(212,175,55,0.25); border-radius: var(--radius-md); padding: 14px 18px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+        <div>
+          <div style="font-size: 0.72rem; text-transform: uppercase; color: var(--gold-400); font-weight: 700;">💳 Payment & Invoicing</div>
+          <div style="display: flex; align-items: center; gap: 10px; margin-top: 4px; font-size: 0.88rem;">
+            <span>Status: <strong style="color: ${order.paymentStatus === 'PAID' ? '#34d399' : (order.paymentStatus === 'FAILED' ? '#f87171' : '#fbbf24')};">${(order.paymentStatus || 'PENDING').toUpperCase()}</strong></span>
+            <span>•</span>
+            <span>Invoice: <strong>${order.invoiceNumber || 'INV-Generated'}</strong></span>
+            ${order.razorpayPaymentId ? `<span>•</span><span>Razorpay ID: <code style="font-size: 0.78rem;">${order.razorpayPaymentId}</code></span>` : ''}
+          </div>
+          <div style="font-size: 0.75rem; color: var(--text-dim); margin-top: 2px;">
+            Email Confirmation: ${order.emailSent ? `✓ Sent (${new Date(order.emailSentAt || Date.now()).toLocaleTimeString('en-IN')})` : '⏳ Pending / Ready to send'}
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="ADMIN.downloadInvoice('${order.orderId}')" style="background: rgba(212,175,55,0.15); border-color: var(--gold-500); color: var(--gold-300); font-weight: 700;">
+            📥 Download PDF Invoice
+          </button>
+          <button type="button" id="btnResendEmail-${order.orderId}" class="btn btn-primary btn-sm" onclick="ADMIN.resendInvoiceEmail('${order.orderId}')" style="background: linear-gradient(135deg, #1fa851, #25D366); border: none; font-weight: 700;">
+            ✉️ Resend Invoice Email
+          </button>
+          <button type="button" class="btn btn-sm" onclick="ADMIN.whatsappCustomer('${order.orderId}', 'confirmed')" style="background: #25D366; color: #fff; border: none; font-weight: 700; padding: 6px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem;">
+            💬 WhatsApp Customer
+          </button>
+        </div>
+      </div>
+
+      <!-- WhatsApp Customer Direct Communication Card -->
+      <div style="background: rgba(37,211,102,0.08); border: 1px solid rgba(37,211,102,0.3); border-radius: var(--radius-md); padding: 14px 16px; margin-bottom: 20px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
+          <div style="font-size: 0.85rem; font-weight: 700; color: #25D366; display: flex; align-items: center; gap: 6px;">
+            <span>💬</span> 1-Click WhatsApp Customer Notifications
+          </div>
+          <span style="font-size: 0.75rem; color: var(--text-dim);">Customer: <strong>${order.customer?.name}</strong> (📞 ${order.customer?.phone})</span>
+        </div>
+        <p style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 12px; line-height: 1.4;">
+          Launch pre-formatted WhatsApp messages with official PDF invoice download &amp; live order tracking links:
+        </p>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-sm" onclick="ADMIN.whatsappCustomer('${order.orderId}', 'confirmed')" style="background: #25D366; color: #fff; border: none; font-weight: 600; padding: 6px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem;">
+            <span>🪔</span> Order Confirmed &amp; Bill
+          </button>
+          <button type="button" class="btn btn-sm" onclick="ADMIN.whatsappCustomer('${order.orderId}', 'shipped')" style="background: rgba(37,211,102,0.2); color: #25D366; border: 1px solid rgba(37,211,102,0.5); font-weight: 600; padding: 6px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem;">
+            <span>🚚</span> Dispatched &amp; Tracking
+          </button>
+          <button type="button" class="btn btn-sm" onclick="ADMIN.whatsappCustomer('${order.orderId}', 'delivered')" style="background: rgba(37,211,102,0.2); color: #25D366; border: 1px solid rgba(37,211,102,0.5); font-weight: 600; padding: 6px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem;">
+            <span>🎁</span> Delivered &amp; Wishes
+          </button>
+        </div>
+      </div>
+
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
         <div style="background: rgba(0,0,0,0.25); border: 1px solid var(--admin-border); border-radius: var(--radius-md); padding: 14px;">
           <h4 style="font-size: 0.8rem; text-transform: uppercase; color: var(--gold-400); margin-bottom: 8px;">Recipient & Delivery Address</h4>
@@ -686,6 +770,106 @@ const ADMIN = {
     } catch (e) {
       this.showToast('Network error while updating status', 'error');
     }
+  },
+
+  async downloadInvoice(orderId) {
+    if (!orderId) return;
+    try {
+      this.showToast(`Generating PDF invoice for Order #${orderId}...`, 'info');
+      const token = this.token;
+      const res = await fetch(`/api/admin/orders/${orderId}/invoice`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+
+      if (!res.ok) {
+        // Fallback to customer endpoint
+        window.open(`/api/orders/${orderId}/invoice`, '_blank');
+        return;
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ApnaTohfa_Invoice_${orderId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+      this.showToast(`Invoice for Order #${orderId} downloaded!`, 'success');
+    } catch (err) {
+      console.error('Invoice download error:', err);
+      // Fallback open directly
+      window.open(`/api/orders/${orderId}/invoice`, '_blank');
+    }
+  },
+
+  async resendInvoiceEmail(orderId) {
+    if (!orderId) return;
+    const btn = document.getElementById(`btnResendEmail-${orderId}`);
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '⏳ Sending...';
+    }
+
+    try {
+      this.showToast(`Dispatching invoice email for Order #${orderId}...`, 'info');
+      const data = await this.fetchWithAuth(`/api/admin/orders/${orderId}/resend-email`, {
+        method: 'POST'
+      });
+
+      if (data && data.success) {
+        this.showToast(`✅ ${data.message}`, 'success');
+        await this.fetchOrders();
+      } else {
+        this.showToast(`⚠️ ${data?.message || 'Could not send email. Check SMTP settings in .env'}`, 'error');
+      }
+    } catch (err) {
+      this.showToast('Error sending invoice email', 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '✉️ Resend Invoice Email';
+      }
+    }
+  },
+
+  whatsappCustomer(orderId, templateType = 'confirmed') {
+    if (!orderId) return;
+    const order = this.orders.find(o => o.orderId.toUpperCase() === orderId.toUpperCase());
+    if (!order) {
+      this.showToast('Order not found', 'error');
+      return;
+    }
+
+    let phone = (order.customer?.phone || '').replace(/\D/g, '');
+    if (phone.length === 10) phone = '91' + phone;
+    if (!phone || phone.length < 10) {
+      this.showToast('Customer phone number is missing or invalid', 'error');
+      return;
+    }
+
+    const custName = order.customer?.name || 'Customer';
+    const amount = (order.grandTotal || 0).toLocaleString('en-IN');
+    const invoiceUrl = `${window.location.origin}/api/orders/${order.orderId}/invoice`;
+    const trackingUrl = `${window.location.origin}/#track-${order.orderId}`;
+    const courierName = order.courier?.name || 'Express Courier';
+    const awb = order.courier?.trackingNumber || 'Available shortly';
+
+    let msg = '';
+    if (templateType === 'shipped') {
+      msg = `Namaste ${custName} ji! 🚚✨\n\nGreat news from *Apna Tohfa*! Your festive gift hamper (*Order #${order.orderId}*) has been dispatched!\n\n📦 Courier Partner: ${courierName}\n🏷️ AWB / Tracking: ${awb}\n\n🔍 Live Tracking: ${trackingUrl}\n📄 Download Invoice: ${invoiceUrl}\n\nWe ensure safe and pristine delivery to your doorstep. Thank you! 🪔\n*Team Apna Tohfa, Jaipur*\n📞 +91 9950263957`;
+    } else if (templateType === 'delivered') {
+      msg = `Namaste ${custName} ji! 🎁🪔✨\n\nYour Apna Tohfa Diwali gift hamper (*Order #${order.orderId}*) has been delivered successfully!\n\nWe hope our handcrafted gift hampers and artisanal treats bring warmth, sweetness and happiness to your festive celebrations.\n\nWe would love to serve you again: https://apnatohfa.co.in\nWith warm festive regards,\n*Team Apna Tohfa*`;
+    } else {
+      // Confirmed & In Packing
+      msg = `Namaste ${custName} ji! 🪔✨\n\nThank you for choosing *Apna Tohfa*!\nYour order *#${order.orderId}* of ₹${amount} is confirmed and is being carefully hand-packed with festive love in Jaipur.\n\n📄 View / Download Official PDF Invoice:\n${invoiceUrl}\n\n📦 Track Live Status:\n${trackingUrl}\n\nIf you have any custom note or delivery requests, please reply right here.\n\nWarm regards,\n*Team Apna Tohfa, Jaipur*\n📞 +91 9950263957\n🌐 https://apnatohfa.co.in`;
+    }
+
+    const waUrl = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+    window.open(waUrl, '_blank');
   },
 
   printOrderSlip() {

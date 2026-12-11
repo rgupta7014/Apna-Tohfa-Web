@@ -40,11 +40,11 @@ const APNA_APP = {
         if (Array.isArray(parsed) && parsed.length > 0) {
           APNA_DATA.products = parsed;
         }
-      } catch (e) {}
+      } catch (e) { }
     }
     const cachedSettings = localStorage.getItem('apna_store_settings');
     if (cachedSettings) {
-      try { this.applyStoreSettings(JSON.parse(cachedSettings)); } catch (e) {}
+      try { this.applyStoreSettings(JSON.parse(cachedSettings)); } catch (e) { }
     }
     const cachedCustom = localStorage.getItem('apna_store_custom_items');
     if (cachedCustom) {
@@ -53,7 +53,7 @@ const APNA_APP = {
         if (Array.isArray(parsed) && parsed.length > 0) {
           this.applyCustomItems(parsed);
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     this.renderCategories();
@@ -91,7 +91,7 @@ const APNA_APP = {
           console.log('🔄 Real-time catalog update broadcast received:', event.data);
           this.syncWithBackend();
         };
-      } catch (e) {}
+      } catch (e) { }
     }
 
     // Cross-tab sync fallback via localStorage storage events
@@ -121,7 +121,7 @@ const APNA_APP = {
     // 0. Pre-load from local storage if available for instant render
     const cachedSettings = localStorage.getItem('apna_store_settings');
     if (cachedSettings) {
-      try { this.applyStoreSettings(JSON.parse(cachedSettings)); } catch (e) {}
+      try { this.applyStoreSettings(JSON.parse(cachedSettings)); } catch (e) { }
     }
     const cachedProducts = localStorage.getItem('apna_store_products');
     if (cachedProducts) {
@@ -131,7 +131,7 @@ const APNA_APP = {
           APNA_DATA.products = parsed;
           this.renderProducts();
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     try {
@@ -146,7 +146,7 @@ const APNA_APP = {
 
       if (prodRes && prodRes.success && Array.isArray(prodRes.products) && prodRes.products.length > 0) {
         APNA_DATA.products = prodRes.products;
-        try { localStorage.setItem('apna_store_products', JSON.stringify(prodRes.products)); } catch (e) {}
+        try { localStorage.setItem('apna_store_products', JSON.stringify(prodRes.products)); } catch (e) { }
         this.renderProducts();
       }
 
@@ -156,7 +156,7 @@ const APNA_APP = {
       }
 
       if (setRes && setRes.success && setRes.settings) {
-        try { localStorage.setItem('apna_store_settings', JSON.stringify(setRes.settings)); } catch (e) {}
+        try { localStorage.setItem('apna_store_settings', JSON.stringify(setRes.settings)); } catch (e) { }
         this.applyStoreSettings(setRes.settings);
       }
 
@@ -167,7 +167,7 @@ const APNA_APP = {
 
       if (customRes && customRes.success && Array.isArray(customRes.items) && customRes.items.length > 0) {
         this.applyCustomItems(customRes.items);
-        try { localStorage.setItem('apna_store_custom_items', JSON.stringify(customRes.items)); } catch (e) {}
+        try { localStorage.setItem('apna_store_custom_items', JSON.stringify(customRes.items)); } catch (e) { }
       }
     } catch (err) {
       console.warn('Live API sync unavailable, using cached catalog:', err);
@@ -415,7 +415,7 @@ const APNA_APP = {
     if (!prod) return true;
     const globalHide = (APNA_DATA && APNA_DATA.brand && APNA_DATA.brand.hidePrices !== undefined)
       ? Boolean(APNA_DATA.brand.hidePrices)
-      : true;
+      : false;
     return globalHide || Boolean(prod.hidePrice) || !prod.price || Number(prod.price) <= 0;
   },
 
@@ -424,7 +424,7 @@ const APNA_APP = {
     const container = document.getElementById("categoriesGrid");
     if (!container) return;
 
-    const globalHide = (APNA_DATA && APNA_DATA.brand && APNA_DATA.brand.hidePrices !== undefined) ? Boolean(APNA_DATA.brand.hidePrices) : true;
+    const globalHide = (APNA_DATA && APNA_DATA.brand && APNA_DATA.brand.hidePrices !== undefined) ? Boolean(APNA_DATA.brand.hidePrices) : false;
 
     container.innerHTML = APNA_DATA.categories.map(cat => `
       <div class="category-card" onclick="APNA_APP.filterByCategory('${cat.id}')">
@@ -586,47 +586,47 @@ const APNA_APP = {
     const catalogs = (APNA_DATA && Array.isArray(APNA_DATA.catalogs) && APNA_DATA.catalogs.length > 0)
       ? APNA_DATA.catalogs
       : [
-          {
-            id: 'peacock-floral-6jar',
-            title: 'Peacock Floral 6-Jar Gift Box with Premium Dry Fruits',
-            tagline: '100% Natural • Premium Quality • Hygienic Packing • Long Shelf Life',
-            badge: 'Signature Catalog Poster',
-            category: 'grand-jars',
-            posterImage: 'assets/images/catalogs/peacock-floral-6jar-catalog.png',
-            jars: [
-              'Jar 1: Premium Cashews (Kaju)',
-              'Jar 2: Premium Almonds (Badam)',
-              'Jar 3: Raisins (Kishmish)',
-              'Jar 4: Walnuts (Akhrot)',
-              'Jar 5: Pistachios (Pista)',
-              'Jar 6: Makhana'
-            ],
-            features: [
-              'Handcrafted Peacock and Floral Artwork',
-              '6 Premium Round Brass Jars with Designer Lids',
-              'Golden Satin Cushion and Reusable Briefcase Box',
-              'Includes Premium Gold Handle and Lock',
-              'Delivery: Pan India'
-            ],
-            customisation: [
-              'Customise the box as per your choice',
-              'Chocolates, Candies and different Dry Fruits can be added on request',
-              'Perfect for your own brand, logo and personal message'
-            ],
-            whyChooseUs: [
-              'Premium Quality Dry Fruits, Carefully Selected',
-              'Hygienic Packing with Premium Presentation',
-              'Ideal for Gifting, Stays Fresh for Long Time',
-              'Bulk and Corporate Orders Accepted'
-            ],
-            perfectFor: [
-              'Diwali, Wedding, Rakhi and Festive Gifting',
-              'Corporate, Client and Employee Gifts',
-              'Housewarming, Baby Shower and Special Occasions'
-            ],
-            inquiryMessage: 'Hello Apna Tohfa! I saw the Peacock Floral 6-Jar Gift Box catalog poster on your website and would like to order / enquire about pricing and bulk options.'
-          }
-        ];
+        {
+          id: 'peacock-floral-6jar',
+          title: 'Peacock Floral 6-Jar Gift Box with Premium Dry Fruits',
+          tagline: '100% Natural • Premium Quality • Hygienic Packing • Long Shelf Life',
+          badge: 'Signature Catalog Poster',
+          category: 'grand-jars',
+          posterImage: 'assets/images/catalogs/peacock-floral-6jar-catalog.png',
+          jars: [
+            'Jar 1: Premium Cashews (Kaju)',
+            'Jar 2: Premium Almonds (Badam)',
+            'Jar 3: Raisins (Kishmish)',
+            'Jar 4: Walnuts (Akhrot)',
+            'Jar 5: Pistachios (Pista)',
+            'Jar 6: Makhana'
+          ],
+          features: [
+            'Handcrafted Peacock and Floral Artwork',
+            '6 Premium Round Brass Jars with Designer Lids',
+            'Golden Satin Cushion and Reusable Briefcase Box',
+            'Includes Premium Gold Handle and Lock',
+            'Delivery: Pan India'
+          ],
+          customisation: [
+            'Customise the box as per your choice',
+            'Chocolates, Candies and different Dry Fruits can be added on request',
+            'Perfect for your own brand, logo and personal message'
+          ],
+          whyChooseUs: [
+            'Premium Quality Dry Fruits, Carefully Selected',
+            'Hygienic Packing with Premium Presentation',
+            'Ideal for Gifting, Stays Fresh for Long Time',
+            'Bulk and Corporate Orders Accepted'
+          ],
+          perfectFor: [
+            'Diwali, Wedding, Rakhi and Festive Gifting',
+            'Corporate, Client and Employee Gifts',
+            'Housewarming, Baby Shower and Special Occasions'
+          ],
+          inquiryMessage: 'Hello Apna Tohfa! I saw the Peacock Floral 6-Jar Gift Box catalog poster on your website and would like to order / enquire about pricing and bulk options.'
+        }
+      ];
 
     container.innerHTML = catalogs.map((cat, idx) => {
       const whatsappText = encodeURIComponent(cat.inquiryMessage || `Hello Apna Tohfa, I would like to enquire about ${cat.title}.`);
@@ -1131,15 +1131,15 @@ const APNA_APP = {
             </div>
             <div class="basket-options-chips" id="basketCustomizerOptions">
               ${this.availableBasketItems.map(b => {
-                const isSelected = (this.currentBasketSelection === b.name);
-                return `
+          const isSelected = (this.currentBasketSelection === b.name);
+          return `
                   <button type="button" class="basket-chip-btn ${isSelected ? 'active' : ''}" data-basket-name="${b.name}" onclick="APNA_APP.selectBasketItem('${b.name}')">
                     <span>${b.icon || '🧺'}</span>
                     <span>${b.name}</span>
                     ${isSelected ? '✓' : ''}
                   </button>
                 `;
-              }).join('')}
+        }).join('')}
             </div>
           </div>
         `;
@@ -1323,6 +1323,11 @@ const APNA_APP = {
     const modal = document.getElementById("checkoutModal");
     if (modal) {
       APNA_CART.renderCheckoutSummary();
+      // Default to razorpay if not already set
+      if (!APNA_CART.activePaymentMethod) {
+        APNA_CART.activePaymentMethod = 'razorpay';
+      }
+      this.selectPaymentMethod(APNA_CART.activePaymentMethod);
       modal.classList.add("active");
       document.body.classList.add("no-scroll");
     }
@@ -1333,6 +1338,83 @@ const APNA_APP = {
     if (modal) {
       modal.classList.remove("active");
       document.body.classList.remove("no-scroll");
+    }
+  },
+
+  /* --- Smart Pincode Auto-Fill --- */
+  async handlePincodeLookup(value) {
+    const cleanPin = (value || '').replace(/\D/g, '');
+    const cityInput = document.getElementById('coCity');
+    const stateSelect = document.getElementById('coState');
+
+    if (!cleanPin || cleanPin.length < 6) return;
+
+    if (cleanPin.length === 6) {
+      // Fast local heuristics for instant responsiveness
+      let quickDistrict = null;
+      let quickState = null;
+      if (cleanPin.startsWith('302') || cleanPin.startsWith('303')) { quickDistrict = 'Jaipur'; quickState = 'Rajasthan'; }
+      else if (cleanPin.startsWith('301')) { quickDistrict = 'Alwar'; quickState = 'Rajasthan'; }
+      else if (cleanPin.startsWith('305')) { quickDistrict = 'Ajmer'; quickState = 'Rajasthan'; }
+      else if (cleanPin.startsWith('313')) { quickDistrict = 'Udaipur'; quickState = 'Rajasthan'; }
+      else if (cleanPin.startsWith('342')) { quickDistrict = 'Jodhpur'; quickState = 'Rajasthan'; }
+      else if (cleanPin.startsWith('324')) { quickDistrict = 'Kota'; quickState = 'Rajasthan'; }
+      else if (cleanPin.startsWith('110')) { quickDistrict = 'Delhi'; quickState = 'Delhi'; }
+      else if (cleanPin.startsWith('400')) { quickDistrict = 'Mumbai'; quickState = 'Maharashtra'; }
+      else if (cleanPin.startsWith('560')) { quickDistrict = 'Bengaluru'; quickState = 'Karnataka'; }
+
+      if (quickDistrict && cityInput && !cityInput.value) {
+        cityInput.value = quickDistrict;
+      }
+      if (quickState && stateSelect) {
+        for (let i = 0; i < stateSelect.options.length; i++) {
+          if (stateSelect.options[i].value.toLowerCase() === quickState.toLowerCase()) {
+            stateSelect.selectedIndex = i;
+            break;
+          }
+        }
+      }
+
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 3500);
+
+        const res = await fetch(`https://api.postalpincode.in/pincode/${cleanPin}`, { signal: controller.signal });
+        clearTimeout(timeoutId);
+        const data = await res.json();
+
+        if (Array.isArray(data) && data[0]?.Status === 'Success' && data[0].PostOffice?.length > 0) {
+          const po = data[0].PostOffice[0];
+          const district = po.District || po.Name || quickDistrict;
+          const state = po.State || quickState;
+
+          // Auto-fill City
+          if (cityInput && district) {
+            cityInput.value = district;
+          }
+
+          // Auto-select State
+          if (stateSelect && state) {
+            let matched = false;
+            for (let i = 0; i < stateSelect.options.length; i++) {
+              if (stateSelect.options[i].value.toLowerCase() === state.toLowerCase()) {
+                stateSelect.selectedIndex = i;
+                matched = true;
+                break;
+              }
+            }
+            if (!matched) {
+              const opt = document.createElement('option');
+              opt.value = state;
+              opt.textContent = state;
+              opt.selected = true;
+              stateSelect.appendChild(opt);
+            }
+          }
+        }
+      } catch (err) {
+        // Silent
+      }
     }
   },
 
@@ -1347,35 +1429,115 @@ const APNA_APP = {
         el.classList.remove("selected");
       }
     });
+
+    // Update the submit button style and label to match selected method
+    const btn = document.getElementById("checkoutPlaceOrderBtn");
+    const totalSpan = document.getElementById("checkoutPlaceOrderBtnTotal");
+    const total = totalSpan ? totalSpan.textContent : "₹0";
+    if (btn) {
+      if (method === 'razorpay') {
+        btn.style.background = "linear-gradient(135deg, #072654, #1a3f8f)";
+        btn.style.boxShadow = "0 4px 14px rgba(7,38,84,0.35)";
+        btn.innerHTML = `💳 Pay Now (<span id="checkoutPlaceOrderBtnTotal">${total}</span>)`;
+      } else if (method === 'whatsapp') {
+        btn.style.background = "linear-gradient(135deg, #1fa851, #25D366)";
+        btn.style.boxShadow = "0 4px 14px rgba(37,211,102,0.35)";
+        btn.innerHTML = `💬 Confirm Order via WhatsApp (<span id="checkoutPlaceOrderBtnTotal">${total}</span>)`;
+      } else if (method === 'cod') {
+        btn.style.background = "linear-gradient(135deg, #7c5c00, #d4a017)";
+        btn.style.boxShadow = "0 4px 14px rgba(212,160,23,0.35)";
+        btn.innerHTML = `💵 Confirm COD Order (<span id="checkoutPlaceOrderBtnTotal">${total}</span>)`;
+      } else {
+        btn.style.background = "linear-gradient(135deg, #3b0912, #7c1c2e)";
+        btn.style.boxShadow = "0 4px 14px rgba(59,9,18,0.35)";
+        btn.innerHTML = `📞 Confirm Order via Helpline (<span id="checkoutPlaceOrderBtnTotal">${total}</span>)`;
+      }
+    }
   },
 
-  showOrderConfirmation(orderData) {
+  showOrderConfirmation(orderData, meta = {}) {
+    this.lastConfirmedOrder = { ...orderData, ...meta };
     this.closeAllModals();
     const modal = document.getElementById("orderConfirmationModal");
     const container = document.getElementById("orderConfirmationDetails");
 
     if (!modal || !container) return;
 
+    const isPaidOnline = Boolean(
+      (orderData.paymentStatus || '').toUpperCase() === 'PAID' ||
+      meta.isPaidOnline ||
+      (orderData.paymentMethod === 'razorpay' && orderData.razorpayPaymentId)
+    );
+
+    const paymentId = orderData.razorpayPaymentId || meta.paymentId || 'N/A';
+    const invoiceUrl = meta.invoiceUrl || this.getApiUrl(`/api/orders/${orderData.orderId}/invoice`);
+
+    let emailStatusNotice = '';
+    if (meta.emailStatus === 'sent' || orderData.emailSent) {
+      emailStatusNotice = `
+        <div style="background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.3); border-radius: 8px; padding: 12px 16px; margin: 16px 0; font-size: 0.85rem; color: #065f46; display: flex; align-items: center; gap: 10px;">
+          <span style="font-size: 1.2rem;">✉️</span>
+          <div>
+            <strong>Invoice Emailed:</strong> A copy of your official PDF invoice has been sent to <u>${orderData.customer?.email}</u>.
+          </div>
+        </div>
+      `;
+    } else {
+      emailStatusNotice = `
+        <div style="background: rgba(212,175,55,0.1); border: 1px solid rgba(212,175,55,0.35); border-radius: 8px; padding: 12px 16px; margin: 16px 0; font-size: 0.85rem; color: #854d0e; display: flex; align-items: center; gap: 10px;">
+          <span style="font-size: 1.2rem;">📄</span>
+          <div>
+            <strong>Invoice Ready:</strong> Your official PDF invoice is generated and ready to download below.
+          </div>
+        </div>
+      `;
+    }
+
     container.innerHTML = `
       <div class="confirmation-card">
         <div class="confetti-celebration">🎉🪔✨</div>
-        <h2 class="confirmation-title">Your Order is Confirmed!</h2>
-        <p class="confirmation-subtitle">Thank you, <strong>${orderData.customer.name}</strong>! Your Diwali hampers are being curated with love and festive devotion.</p>
+        <h2 class="confirmation-title" style="color: var(--maroon-900); font-family: var(--font-serif); margin-bottom: 6px;">
+          ${isPaidOnline ? 'Payment Successful!' : 'Your Order is Confirmed!'}
+        </h2>
+        <p class="confirmation-subtitle" style="font-size: 1.05rem; margin-bottom: 16px;">
+          Thank You for Shopping with <strong>Apna Tohfa</strong>!
+        </p>
+        <p style="font-size: 0.88rem; color: var(--dark-700); margin-bottom: 16px;">
+          Dear <strong>${orderData.customer?.name}</strong>, your Diwali hamper order has been recorded and is being prepared with love and festive devotion.
+        </p>
 
-        <div class="order-badge-row">
-          <span>Order ID: <strong>#${orderData.orderId}</strong></span>
-          <span>•</span>
-          <span>Payment: <strong>${orderData.paymentMethod.toUpperCase()} (Confirmed)</strong></span>
-          <span>•</span>
-          <span>Estimated Delivery: <strong>${orderData.estimatedDelivery}</strong></span>
+        <div class="order-badge-row" style="background: #faf8f5; border: 1px solid #ebd8b7; border-radius: 8px; padding: 12px; margin-bottom: 20px; display: flex; flex-wrap: wrap; justify-content: space-around; gap: 10px; font-size: 0.85rem;">
+          <div>Order ID: <strong style="color: var(--maroon-900);">#${orderData.orderId}</strong></div>
+          <div>Amount Paid: <strong style="color: #15803d; font-size: 0.95rem;">₹${(orderData.grandTotal || 0).toLocaleString('en-IN')}</strong></div>
+          ${isPaidOnline ? `<div>Payment ID: <code style="background: #e5e7eb; padding: 2px 6px; border-radius: 4px; font-size: 0.8rem;">${paymentId}</code></div>` : `<div>Mode: <strong>${(orderData.paymentMethod || 'Assisted').toUpperCase()}</strong></div>`}
+          <div>Status: <span style="background: #dcfce7; color: #15803d; font-weight: 700; padding: 2px 8px; border-radius: 12px; font-size: 0.75rem;">${(orderData.paymentStatus || 'PAID').toUpperCase()}</span></div>
         </div>
+
+        ${isPaidOnline ? `
+          <!-- DOWNLOAD INVOICE CTA -->
+          <div style="background: linear-gradient(135deg, rgba(59,9,18,0.04), rgba(212,175,55,0.12)); border: 1.5px solid var(--gold-500); border-radius: var(--radius-md); padding: 20px 24px; margin-bottom: 20px; text-align: center;">
+            <div style="font-family: var(--font-serif); font-size: 1.05rem; font-weight: 700; color: var(--maroon-900); margin-bottom: 6px;">
+              📄 Official Tax / Retail Invoice Generated
+            </div>
+            <p style="font-size: 0.84rem; color: var(--dark-600); margin-bottom: 14px;">
+              Your branded Apna Tohfa PDF invoice containing payment confirmation and itemized details is ready.
+            </p>
+            <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+              <a href="${invoiceUrl}" download="ApnaTohfa_Invoice_${orderData.orderId}.pdf" class="btn btn-primary btn-lg" style="background: linear-gradient(135deg, #3b0912, #6d1223); border: 1px solid var(--gold-500); color: #eed075; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 10px; padding: 12px 28px; border-radius: 8px; box-shadow: 0 4px 14px rgba(59,9,18,0.3);">
+                <span>📥</span> Download PDF Invoice
+              </a>
+            </div>
+          </div>
+
+          ${emailStatusNotice}
+        ` : ''}
 
         <!-- Order Delivery Tracker Timeline -->
         <div class="delivery-timeline">
           <div class="timeline-step completed">
             <div class="timeline-icon-wrap">✓</div>
             <span class="timeline-step-title">Order Placed</span>
-            <span class="timeline-step-desc">${orderData.datePlaced}</span>
+            <span class="timeline-step-desc">${orderData.datePlaced ? new Date(orderData.datePlaced).toLocaleDateString('en-IN') : 'Today'}</span>
           </div>
           <div class="timeline-step active">
             <div class="timeline-icon-wrap">🪔</div>
@@ -1394,35 +1556,44 @@ const APNA_APP = {
           </div>
         </div>
 
+        <!-- Ordered Items Summary -->
         <div style="background: var(--cream-100); border: 1px solid var(--cream-300); border-radius: var(--radius-sm); padding: 18px; text-align: left; margin-bottom: 20px;">
-          <h4 style="font-family: var(--font-serif); font-size: 1rem; color: var(--maroon-900); margin-bottom: 8px;">Delivery Details:</h4>
-          <p style="font-size: 0.85rem; color: var(--dark-700); line-height: 1.5;">
-            <strong>Recipient:</strong> ${orderData.customer.name} (${orderData.customer.phone})<br>
-            <strong>Address:</strong> ${orderData.customer.address}, ${orderData.customer.city}, ${orderData.customer.state} - ${orderData.customer.pincode}<br>
-            ${orderData.customer.giftMessage ? `<strong>Greeting Message:</strong> "${orderData.customer.giftMessage}"<br>` : ''}
-            <strong>Total Amount:</strong> ₹${orderData.grandTotal} (${orderData.items.length} hamper items)
+          <h4 style="font-family: var(--font-serif); font-size: 0.95rem; color: var(--maroon-900); margin-bottom: 10px;">📦 Order Details (${orderData.items?.length || 0} Hampers):</h4>
+          <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;">
+            ${(orderData.items || []).map(i => `
+              <div style="display: flex; justify-content: space-between; font-size: 0.85rem; border-bottom: 1px dashed var(--cream-400); padding-bottom: 6px;">
+                <span><strong>${i.name}</strong> × ${i.quantity}</span>
+                <span style="font-weight: 700; color: var(--maroon-900);">₹${(i.price || 0) * (i.quantity || 1)}</span>
+              </div>
+            `).join('')}
+          </div>
+          <p style="font-size: 0.82rem; color: var(--dark-700); line-height: 1.5; margin: 0;">
+            <strong>Recipient:</strong> ${orderData.customer?.name} (📞 ${orderData.customer?.phone})<br>
+            <strong>Delivery Address:</strong> ${orderData.customer?.address}, ${orderData.customer?.city}, ${orderData.customer?.state} - ${orderData.customer?.pincode}<br>
+            ${orderData.customer?.giftMessage ? `<strong>Greeting Card Note:</strong> "${orderData.customer?.giftMessage}"<br>` : ''}
+            <strong>Estimated Dispatch:</strong> ${orderData.estimatedDelivery || 'Within 24-48 Hours'}
           </p>
         </div>
 
-        <!-- WhatsApp & Contact Assistance Box -->
-        <div style="background: rgba(37,211,102,0.08); border: 1px solid rgba(37,211,102,0.35); border-radius: var(--radius-md); padding: 18px; margin-bottom: 24px; text-align: center;">
-          <div style="font-size: 1.15rem; font-weight: 700; color: #128C7E; margin-bottom: 6px;">
-            💬 Confirm & Pay via WhatsApp / Phone
-          </div>
-          <p style="font-size: 0.85rem; color: var(--dark-700); line-height: 1.5; margin-bottom: 14px;">
-            We process orders directly via WhatsApp & Phone helpline. Send your order summary to our WhatsApp now to receive our instant payment UPI QR code and dispatch tracking!
-          </p>
-          <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
-            ${orderData.whatsappUrl ? `
+        ${!isPaidOnline && orderData.whatsappUrl ? `
+          <!-- WhatsApp & Contact Assistance Box (For Assisted Orders) -->
+          <div style="background: rgba(37,211,102,0.08); border: 1px solid rgba(37,211,102,0.35); border-radius: var(--radius-md); padding: 18px; margin-bottom: 24px; text-align: center;">
+            <div style="font-size: 1.15rem; font-weight: 700; color: #128C7E; margin-bottom: 6px;">
+              💬 Complete Order via WhatsApp
+            </div>
+            <p style="font-size: 0.85rem; color: var(--dark-700); line-height: 1.5; margin-bottom: 14px;">
+              Please send your order summary to our WhatsApp now to confirm hamper dispatch and receive instant tracking updates!
+            </p>
+            <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
               <a href="${orderData.whatsappUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp" style="background: #25D366; color: #fff; font-weight: 700; text-decoration: none; padding: 10px 18px; border-radius: 8px; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 4px 12px rgba(37,211,102,0.35);">
                 <span>💬</span> Open WhatsApp to Finalize
               </a>
-            ` : ''}
-            <a href="tel:${(APNA_DATA.brand.phone || '+91 9950263957').replace(/\s+/g, '')}" class="btn btn-secondary" style="padding: 10px 18px; border-radius: 8px; display: inline-flex; align-items: center; gap: 8px;">
-              <span>📞</span> Call ${APNA_DATA.brand.phone || '+91 9950263957'}
-            </a>
+              <a href="tel:${(APNA_DATA.brand.phone || '+91 9950263957').replace(/\s+/g, '')}" class="btn btn-secondary" style="padding: 10px 18px; border-radius: 8px; display: inline-flex; align-items: center; gap: 8px;">
+                <span>📞</span> Call ${APNA_DATA.brand.phone || '+91 9950263957'}
+              </a>
+            </div>
           </div>
-        </div>
+        ` : ''}
 
         <div style="display: flex; gap: 14px; justify-content: center; flex-wrap: wrap;">
           <button class="btn btn-primary" onclick="APNA_APP.openTrackingModal('${orderData.orderId}')">
@@ -1437,6 +1608,33 @@ const APNA_APP = {
 
     modal.classList.add("active");
     document.body.classList.add("no-scroll");
+  },
+
+  sendOrderWhatsApp(orderId) {
+    const order = this.lastConfirmedOrder || {};
+    const brandPhone = (APNA_DATA?.brand?.phone || '+91 9950263957').replace(/\D/g, '');
+    const amount = (order.grandTotal || 0).toLocaleString('en-IN');
+    const paymentId = order.razorpayPaymentId || order.paymentId || 'PAID ONLINE';
+    const invoiceUrl = `${window.location.origin}/api/orders/${orderId}/invoice`;
+    const custName = order.customer?.name || 'Customer';
+    const custCity = order.customer?.city || '';
+    const itemsSummary = (order.items || []).map(i => `• ${i.name} (x${i.quantity})`).join('\n');
+
+    const msg = `Namaste Apna Tohfa Team! 🪔✨\n\nI have successfully completed online payment for my order.\n\n📦 *Order ID:* #${orderId}\n💰 *Amount Paid:* ₹${amount}\n💳 *Payment ID:* ${paymentId}\n👤 *Customer:* ${custName}${custCity ? ` (${custCity})` : ''}\n\n🎁 *Hampers Ordered:*\n${itemsSummary}\n\n📄 *Official Invoice Link:*\n${invoiceUrl}\n\nPlease share dispatch tracking updates with me on WhatsApp. Thank you!`;
+
+    window.open(`https://wa.me/${brandPhone}?text=${encodeURIComponent(msg)}`, '_blank');
+  },
+
+  forwardOrderWhatsApp(orderId) {
+    const order = this.lastConfirmedOrder || {};
+    const amount = (order.grandTotal || 0).toLocaleString('en-IN');
+    const invoiceUrl = `${window.location.origin}/api/orders/${orderId}/invoice`;
+    const custName = order.customer?.name || 'Valued Customer';
+    const city = order.customer?.city ? ` (${order.customer.city})` : '';
+
+    const msg = `🪔 *Apna Tohfa - Diwali Gift Order Placed!* ✨\n\nDear family/friends,\nA festive gift hamper order has been placed successfully!\n\n📦 *Order ID:* #${orderId}\n🎁 *Recipient:* ${custName}${city}\n💰 *Total Amount:* ₹${amount}\n📄 *View Invoice:* ${invoiceUrl}\n\nHandcrafted with festive love by Apna Tohfa, Jaipur 🪔\nhttps://apnatohfa.co.in`;
+
+    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`, '_blank');
   },
 
   openTrackingModal(orderId = "AT-2026-8492") {
@@ -1730,7 +1928,7 @@ const APNA_APP = {
     let matches = APNA_DATA.products;
 
     if (q) {
-      matches = APNA_DATA.products.filter(p => 
+      matches = APNA_DATA.products.filter(p =>
         p.name.toLowerCase().includes(q) ||
         p.shortDescription.toLowerCase().includes(q) ||
         p.tags.some(t => t.toLowerCase().includes(q))
